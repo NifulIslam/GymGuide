@@ -1,0 +1,170 @@
+[
+ {
+  "id": "barbell",
+  "name": "Barbell & plates",
+  "category": "Free weights",
+  "image": "/media/eq/barbell.jpg"
+ },
+ {
+  "id": "rack",
+  "name": "Squat / power rack",
+  "category": "Free weights",
+  "image": "/media/eq/rack.jpg"
+ },
+ {
+  "id": "bench",
+  "name": "Adjustable bench",
+  "category": "Free weights",
+  "image": "/media/eq/bench.jpg"
+ },
+ {
+  "id": "dumbbells",
+  "name": "Dumbbells",
+  "category": "Free weights",
+  "image": "/media/eq/dumbbells.jpg"
+ },
+ {
+  "id": "kettlebells",
+  "name": "Kettlebells",
+  "category": "Free weights",
+  "image": "/media/eq/kettlebells.jpg"
+ },
+ {
+  "id": "cable",
+  "name": "Cable station",
+  "category": "Cables",
+  "image": "/media/eq/cable.jpg"
+ },
+ {
+  "id": "lat_pulldown",
+  "name": "Lat pulldown",
+  "category": "Machines",
+  "image": "/media/eq/lat_pulldown.jpg"
+ },
+ {
+  "id": "row_machine",
+  "name": "Seated row",
+  "category": "Machines",
+  "image": "/media/eq/row_machine.jpg"
+ },
+ {
+  "id": "chest_press",
+  "name": "Chest press machine",
+  "category": "Machines",
+  "image": "/media/eq/chest_press.jpg"
+ },
+ {
+  "id": "pec_deck",
+  "name": "Pec deck / rear delt fly",
+  "category": "Machines",
+  "image": "/media/eq/pec_deck.jpg"
+ },
+ {
+  "id": "shoulder_press",
+  "name": "Shoulder press machine",
+  "category": "Machines",
+  "image": "/media/eq/shoulder_press.jpg"
+ },
+ {
+  "id": "smith",
+  "name": "Smith machine",
+  "category": "Machines",
+  "image": "/media/eq/smith.jpg"
+ },
+ {
+  "id": "leg_press",
+  "name": "Leg press",
+  "category": "Machines",
+  "image": "/media/eq/leg_press.jpg"
+ },
+ {
+  "id": "hack_squat",
+  "name": "Hack squat",
+  "category": "Machines",
+  "image": "/media/eq/hack_squat.jpg"
+ },
+ {
+  "id": "leg_extension",
+  "name": "Leg extension",
+  "category": "Machines",
+  "image": "/media/eq/leg_extension.jpg"
+ },
+ {
+  "id": "leg_curl",
+  "name": "Leg curl",
+  "category": "Machines",
+  "image": "/media/eq/leg_curl.jpg"
+ },
+ {
+  "id": "calf_machine",
+  "name": "Calf raise machine",
+  "category": "Machines",
+  "image": "/media/eq/calf_machine.jpg"
+ },
+ {
+  "id": "abductor",
+  "name": "Hip abductor",
+  "category": "Machines",
+  "image": "/media/eq/abductor.jpg"
+ },
+ {
+  "id": "preacher",
+  "name": "Preacher curl bench",
+  "category": "Machines",
+  "image": "/media/eq/preacher.jpg"
+ },
+ {
+  "id": "pullup_bar",
+  "name": "Pull-up bar",
+  "category": "Bodyweight",
+  "image": "/media/eq/pullup_bar.jpg"
+ },
+ {
+  "id": "dip_station",
+  "name": "Dip station",
+  "category": "Bodyweight",
+  "image": "/media/eq/dip_station.jpg"
+ },
+ {
+  "id": "medicine_ball",
+  "name": "Medicine ball",
+  "category": "Accessories",
+  "image": "/media/eq/medicine_ball.jpg"
+ },
+ {
+  "id": "ab_wheel",
+  "name": "Ab wheel",
+  "category": "Accessories",
+  "image": "/media/eq/ab_wheel.jpg"
+ },
+ {
+  "id": "treadmill",
+  "name": "Treadmill",
+  "category": "Cardio",
+  "image": "/media/eq/treadmill.jpg"
+ },
+ {
+  "id": "bike",
+  "name": "Stationary bike",
+  "category": "Cardio",
+  "image": "/media/eq/bike.jpg"
+ },
+ {
+  "id": "elliptical",
+  "name": "Elliptical",
+  "category": "Cardio",
+  "image": "/media/eq/elliptical.jpg"
+ },
+ {
+  "id": "rower",
+  "name": "Rowing machine",
+  "category": "Cardio",
+  "image": "/media/eq/rower.jpg"
+ },
+ {
+  "id": "stair",
+  "name": "Stair climber",
+  "category": "Cardio",
+  "image": "/media/eq/stair.jpg"
+ }
+]

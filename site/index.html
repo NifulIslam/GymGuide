@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GymGuide</title>
+  <meta name="description" content="Equipment-aware weekly workout planner — Spring Boot portfolio project by Niful Islam.">
+  <meta name="theme-color" content="#f5f2ec">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f5f2ec; --ink: #16150f; --muted: #77736a;
+      --accent: #ff5b24; --line: rgba(22,21,15,.1); --max: 720px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--ink);
+      font: 400 16px/1.55 Inter, system-ui, sans-serif;
+      background:
+        radial-gradient(900px 480px at 10% -10%, #ffe8dc 0%, transparent 55%),
+        radial-gradient(700px 400px at 100% 0%, #e8f0e4 0%, transparent 50%),
+        var(--bg);
+    }
+    main { max-width: var(--max); margin: 0 auto; padding: 4.5rem 1.5rem 5rem; }
+    .mark {
+      display: inline-block; font-size: .75rem; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase; color: var(--accent);
+      margin-bottom: 1rem;
+    }
+    h1 {
+      font-family: "Instrument Serif", Georgia, serif;
+      font-size: clamp(2.8rem, 8vw, 4.2rem); font-weight: 400;
+      line-height: .95; letter-spacing: -.02em; margin: 0 0 1rem;
+    }
+    h1 em { font-style: italic; color: var(--accent); }
+    .lead { color: var(--muted); font-size: 1.1rem; max-width: 36rem; margin: 0 0 2rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: 3rem; }
+    a.btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: .75rem 1.2rem; border-radius: 999px; font-weight: 600;
+      text-decoration: none; color: #fff; background: var(--accent);
+    }
+    a.btn.ghost {
+      background: transparent; color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    ul {
+      margin: 0; padding: 0; list-style: none;
+      border-top: 1px solid var(--line);
+    }
+    li {
+      padding: 1rem 0; border-bottom: 1px solid var(--line);
+      display: grid; gap: .2rem;
+    }
+    li strong { font-weight: 600; }
+    li span { color: var(--muted); font-size: .95rem; }
+    .note {
+      margin-top: 2.5rem; padding: 1rem 1.15rem; border-radius: 14px;
+      background: rgba(255,255,255,.65); border: 1px solid var(--line);
+      color: var(--muted); font-size: .9rem;
+    }
+    footer { margin-top: 3rem; color: var(--muted); font-size: .85rem; }
+    footer a { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark">Portfolio project</div>
+    <h1>Your gym.<br><em>Your plan.</em></h1>
+    <p class="lead">
+      GymGuide builds a weekly training plan from the equipment you have,
+      your body and goals, then coaches you one exercise at a time.
+    </p>
+    <div class="actions">
+      <a class="btn" href="https://github.com/NifulIslam/GymGuide">View on GitHub</a>
+      <a class="btn ghost" href="https://github.com/NifulIslam/GymGuide#run-locally">Run locally</a>
+    </div>
+    <ul>
+      <li><strong>Equipment-aware</strong><span>Plan only uses machines you select</span></li>
+      <li><strong>Custom schedule</strong><span>2–6 days / week, 30–120 minutes per session</span></li>
+      <li><strong>Guided sessions</strong><span>Form cues, mistakes to avoid, catch-up on missed days</span></li>
+      <li><strong>Secure multi-user</strong><span>JWT, BCrypt, encrypted personal fields, rate limits</span></li>
+    </ul>
+    <p class="note">
+      This page is static (GitHub Pages). The full Spring Boot app runs locally or on a JVM host —
+      see the README for <code>./mvnw spring-boot:run</code>.
+    </p>
+    <footer>
+      © 2026 Niful Islam · Proprietary license ·
+      <a href="https://github.com/NifulIslam/GymGuide">github.com/NifulIslam/GymGuide</a>
+    </footer>
+  </main>
+</body>
+</html>

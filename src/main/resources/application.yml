@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: gymguide
+  datasource:
+    # Default file DB lives under app.data-dir so one running instance cannot lock another.
+    url: ${DATABASE_URL:jdbc:h2:file:./data/gymguide;DB_CLOSE_ON_EXIT=TRUE;FILE_LOCK=FILE}
+    username: ${DATABASE_USERNAME:sa}
+    password: ${DATABASE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  web:
+    resources:
+      cache:
+        use-last-modified: true
+
+server:
+  port: ${PORT:8080}
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,application/javascript,application/json,image/svg+xml
+  forward-headers-strategy: ${FORWARD_HEADERS:none}
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  data-dir: ${APP_DATA_DIR:./data}
+  security:
+    # Leave empty locally: dev keys are generated into ${app.data-dir}/secrets.properties (git-ignored).
+    # In production set these as environment variables / host secrets — never commit them.
+    jwt-secret: ${APP_JWT_SECRET:}
+    encryption-key: ${APP_ENCRYPTION_KEY:}
+    require-explicit-keys: ${APP_REQUIRE_KEYS:false}
+    token-ttl-minutes: ${APP_TOKEN_TTL_MINUTES:720}
+    cors-origins: ${APP_CORS_ORIGINS:}

@@ -39,11 +39,12 @@ export async function api(path, { method = "GET", body } = {}) {
   const headers = { Accept: "application/json" };
   const token = session.token;
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
 
   let res;
   try {
-    res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : isForm ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, "network", "Can't reach the server. Check your connection.");
   }
@@ -85,4 +86,51 @@ export function catalog() {
     });
   }
   return catalogPromise;
+}
+
+
+let customPromise = null;
+const photoUrls = new Map();
+
+/** Map of exerciseId -> the signed-in user's customization. */
+export function customizations() {
+  if (!customPromise) {
+    customPromise = api("/custom").then((list) => new Map(list.map((c) => [c.exerciseId, c]))).catch((e) => {
+      customPromise = null;
+      throw e;
+    });
+  }
+  return customPromise;
+}
+
+export async function storeCustomization(view) {
+  const map = await customizations();
+  const empty = !view || (!view.updatedAt && !view.photos?.length);
+  if (empty) map.delete(view.exerciseId);
+  else map.set(view.exerciseId, view);
+}
+
+/** Private photos need the bearer token, so they are fetched and shown as blob URLs. */
+export function photoUrl(id) {
+  if (!photoUrls.has(id)) {
+    const p = fetch(`/api/custom/photos/${id}`, { headers: { Authorization: `Bearer ${session.token}` } })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("photo"))))
+      .then((b) => URL.createObjectURL(b))
+      .catch((e) => {
+        photoUrls.delete(id);
+        throw e;
+      });
+    photoUrls.set(id, p);
+  }
+  return photoUrls.get(id);
+}
+
+export function forgetPhoto(id) {
+  photoUrls.get(id)?.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+  photoUrls.delete(id);
+}
+
+export function clearUserCaches() {
+  customPromise = null;
+  for (const id of [...photoUrls.keys()]) forgetPhoto(id);
 }

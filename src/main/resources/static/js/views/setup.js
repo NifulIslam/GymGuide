@@ -1,6 +1,6 @@
 import { api, catalog } from "../api.js";
 import { go, state } from "../app.js";
-import { DAY_KEYS, SHORT_DAYS, busy, formError, h, icon, toast } from "../ui.js";
+import { DAY_KEYS, SHORT_DAYS, busy, formError, h, icon, showWeight, toast, toKg, unitLabel, weightUnit } from "../ui.js";
 
 export const GOALS = [
   ["STRENGTH", "Get stronger", "Heavy main lifts, low reps and longer rests to move more weight."],
@@ -68,6 +68,7 @@ export async function setupView() {
     displayName: p.displayName || "",
     heightCm: p.heightCm ?? null,
     weightKg: p.weightKg ?? null,
+    weightUnit: weightUnit(p),
     age: p.age ?? null,
     sex: p.sex || null,
     experience: p.experience || null,
@@ -90,7 +91,8 @@ export async function setupView() {
   function validate(i) {
     if (i === 0) {
       if (!model.heightCm || model.heightCm < 120 || model.heightCm > 230) return "Enter a height between 120 and 230 cm.";
-      if (!model.weightKg || model.weightKg < 35 || model.weightKg > 250) return "Enter a weight between 35 and 250 kg.";
+      const kg = model.weightKg;
+      if (!kg || kg < 35 || kg > 250) return model.weightUnit === "KG" ? "Enter a weight between 35 and 250 kg." : "Enter a weight between 77 and 550 lb.";
       if (!model.age || model.age < 14 || model.age > 90) return "Enter an age between 14 and 90.";
       if (!model.sex) return "Choose an option for sex — it's used to estimate starting weights.";
       if (!model.experience) return "Pick your training experience.";
@@ -138,6 +140,7 @@ export async function setupView() {
           experience: model.experience, primaryGoal: model.primaryGoal, secondaryGoal: model.secondaryGoal,
           split: model.split, timezone: model.timezone, equipment: [...model.equipment],
           schedule: Object.fromEntries(model.schedule),
+          weightUnit: model.weightUnit,
         } });
         toast(editing ? "Saved — your plan has been rebuilt" : "Your plan is ready");
         go("/week");
@@ -147,7 +150,6 @@ export async function setupView() {
     });
   }
 
-  // -------------------------------------------------------------- steps
 
   function aboutStep() {
     const sexChips = h("div", { class: "chips" }, [["MALE", "Male"], ["FEMALE", "Female"], ["OTHER", "Prefer not to say"]].map(([v, l]) =>
@@ -161,7 +163,11 @@ export async function setupView() {
         h("div", { class: "field" }, h("label", null, "What should we call you? ", h("span", { class: "faint" }, "(optional)")), name),
         h("div", { class: "form-grid" },
           numberField("Height", "cm", model.heightCm, 120, 230, 0.5, (v) => { model.heightCm = v; }),
-          numberField("Weight", "kg", model.weightKg, 35, 250, 0.1, (v) => { model.weightKg = v; }),
+          numberField("Weight", unitLabel(model.weightUnit), model.weightKg == null ? null : showWeight(model.weightKg, model.weightUnit),
+            model.weightUnit === "KG" ? 35 : 77, model.weightUnit === "KG" ? 250 : 550, 0.1, (v) => { model.weightKg = toKg(v, model.weightUnit); }),
+          h("div", { class: "field" }, h("label", null, "Units"),
+            h("div", { class: "chips" }, ["LB", "KG"].map((u) => h("button", { type: "button", class: "chip", "aria-pressed": String(model.weightUnit === u),
+              onclick: () => { model.weightUnit = u; show(0); } }, u === "LB" ? "Pounds" : "Kilograms")))),
           numberField("Age", "years", model.age, 14, 90, 1, (v) => { model.age = v; }),
           h("div", { class: "field" }, h("label", null, "Sex"), sexChips)),
         h("div", { class: "notice" }, icon("lock"), "Your body stats and name are encrypted before they're stored. They're only used to tailor your training.")),

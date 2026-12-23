@@ -2,8 +2,8 @@ spring:
   application:
     name: gymguide
   datasource:
-    # Default file DB lives under app.data-dir so one running instance cannot lock another.
-    url: ${DATABASE_URL:jdbc:h2:file:./data/gymguide;DB_CLOSE_ON_EXIT=TRUE;FILE_LOCK=FILE}
+    # Default file DB lives under app.data-dir so separate instances/volumes don't collide.
+    url: ${DATABASE_URL:jdbc:h2:file:${app.data-dir}/gymguide;DB_CLOSE_ON_EXIT=TRUE}
     username: ${DATABASE_USERNAME:sa}
     password: ${DATABASE_PASSWORD:}
   jpa:
@@ -12,16 +12,25 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
   web:
     resources:
       cache:
         use-last-modified: true
 
 server:
+  address: ${SERVER_ADDRESS:0.0.0.0}
   port: ${PORT:8080}
+  shutdown: graceful
   compression:
     enabled: true
     mime-types: text/html,text/css,application/javascript,application/json,image/svg+xml
+  # Set to "native" behind Nginx / ALB / Caddy so rate limits see real client IPs.
   forward-headers-strategy: ${FORWARD_HEADERS:none}
   error:
     include-stacktrace: never

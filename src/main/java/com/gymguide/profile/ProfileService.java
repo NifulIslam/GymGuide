@@ -89,6 +89,8 @@ public class ProfileService {
         u.setTimezone(req.timezone());
         u.setEquipmentSet(equipment);
         u.setScheduleMap(schedule);
+        if (req.weightUnit() != null) u.setWeightUnit(req.weightUnit());
+        else if (u.getWeightUnit() == null) u.setWeightUnit("LB");
         u.setOnboarded(true);
         users.save(u);
         return toView(u);
@@ -113,7 +115,7 @@ public class ProfileService {
         return new ProfileView(u.getUsername(), u.getDisplayName(), u.getHeightCm(), u.getWeightKg(), u.getAge(),
                 u.getSex() == null ? null : Sex.valueOf(u.getSex()), u.getExperience(), u.getPrimaryGoal(),
                 u.getSecondaryGoal(), u.getSplit(), u.getTimezone(), List.copyOf(u.getEquipmentSet()), schedule,
-                u.isOnboarded(), bmi, u.getCreatedAt());
+                u.isOnboarded(), bmi, u.getCreatedAt(), u.getWeightUnit());
     }
 
     private static double round1(double v) {

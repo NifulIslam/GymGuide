@@ -61,6 +61,10 @@ public class DayProgress {
     }
 
     /** Keeps the state string aligned with the plan after a mid-week regeneration or swap. */
+    public void replaceStates(String states) {
+        this.slotStates = states;
+    }
+
     public void resize(int slots) {
         if (slotStates.length() == slots) return;
         char[] next = new char[slots];

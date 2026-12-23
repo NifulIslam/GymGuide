@@ -1,4 +1,4 @@
-import { api, session, setUnauthorizedHandler } from "./api.js";
+import { api, clearUserCaches, session, setUnauthorizedHandler } from "./api.js";
 import { startAmbient } from "./ambient.js";
 import { h, icon } from "./ui.js";
 import { landingView } from "./views/landing.js";
@@ -37,6 +37,7 @@ export async function loadProfile(force = false) {
 
 export function signOut() {
   session.clear();
+  clearUserCaches();
   state.profile = null;
   go("/");
 }
@@ -114,6 +115,7 @@ function footer() {
 }
 
 setUnauthorizedHandler(() => {
+  clearUserCaches();
   state.profile = null;
   go("/login");
 });

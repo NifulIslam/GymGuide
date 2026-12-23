@@ -8,7 +8,7 @@ hs_err_pid*
 
 # App runtime data (local DB + generated crypto keys — never commit)
 data/
-data-run2/
+data-*/
 *.mv.db
 *.trace.db
 secrets.properties
@@ -17,11 +17,13 @@ secrets.properties
 .idea/
 *.iml
 .vscode/
+.cursor
 *.swp
 .DS_Store
 .classpath
 .project
 .settings/
+.factorypath
 
 # Env / secrets
 .env

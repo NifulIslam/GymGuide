@@ -35,6 +35,19 @@ public final class EncryptedConverters {
     }
 
     @Converter
+    public static class BytesConverter implements AttributeConverter<byte[], byte[]> {
+        @Override
+        public byte[] convertToDatabaseColumn(byte[] value) {
+            return value == null ? null : FieldCrypto.get().encryptBytes(value);
+        }
+
+        @Override
+        public byte[] convertToEntityAttribute(byte[] db) {
+            return db == null ? null : FieldCrypto.get().decryptBytes(db);
+        }
+    }
+
+    @Converter
     public static class DoubleConverter implements AttributeConverter<Double, String> {
         @Override
         public String convertToDatabaseColumn(Double value) {

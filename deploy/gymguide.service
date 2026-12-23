@@ -1,0 +1,19 @@
+[Unit]
+Description=GymGuide workout planner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/gymguide
+EnvironmentFile=/opt/gymguide/.env
+ExecStart=/usr/bin/java -XX:+UseContainerSupport -XX:MaxRAMPercentage=75 -jar /opt/gymguide/target/gymguide-1.0.0.jar
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=25
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

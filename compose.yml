@@ -1,0 +1,34 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      APP_DATA_DIR: /app/data
+      SERVER_ADDRESS: 0.0.0.0
+    ports:
+      - "${PUBLISH_ADDRESS:-0.0.0.0}:${PORT:-8080}:${PORT:-8080}"
+    volumes:
+      - gymguide_data:/app/data
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gymguide}
+      POSTGRES_USER: ${POSTGRES_USER:-gymguide}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - gymguide_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gymguide} -d ${POSTGRES_DB:-gymguide}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  gymguide_data:
+  gymguide_pg:

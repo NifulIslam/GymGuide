@@ -40,7 +40,6 @@ function finishAuth(auth) {
   refreshNav();
 }
 
-// ------------------------------------------------------------------ sign in
 
 export function loginView() {
   const errorSlot = h("div");
@@ -72,7 +71,6 @@ export function loginView() {
       "New here? ", h("a", { class: "link", href: "#/signup" }, "Create an account")));
 }
 
-// ------------------------------------------------------------------ sign up
 
 export async function signupView() {
   const questions = await api("/auth/questions");
@@ -145,7 +143,6 @@ export function recoveryCodeStep(code, heading, onContinue) {
   ];
 }
 
-// ------------------------------------------------------------------ recovery
 
 export function recoverView() {
   const card = h("div", { class: "card solid auth-card stack", style: { "--gap": "18px" } });

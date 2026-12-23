@@ -25,6 +25,9 @@ public class WorkoutPlanEntity {
     @Column(name = "inputs_hash", nullable = false, length = 64)
     private String inputsHash;
 
+    @Column(name = "structure_hash", length = 64)
+    private String structureHash;
+
     @Column(nullable = false)
     private int version;
 
@@ -45,7 +48,12 @@ public class WorkoutPlanEntity {
     }
 
     public void replace(String hash, String json) {
+        replace(hash, null, json);
+    }
+
+    public void replace(String hash, String structure, String json) {
         this.inputsHash = hash;
+        if (structure != null) this.structureHash = structure;
         this.planJson = json;
         this.version++;
         this.createdAt = Instant.now();
@@ -59,6 +67,7 @@ public class WorkoutPlanEntity {
     public UUID getUserId() { return userId; }
     public LocalDate getWeekStart() { return weekStart; }
     public String getInputsHash() { return inputsHash; }
+    public String getStructureHash() { return structureHash; }
     public int getVersion() { return version; }
     public String getPlanJson() { return planJson; }
 }

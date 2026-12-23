@@ -1,0 +1,10 @@
+# Copy to /etc/ngrok/ngrok.yml on the server (sudo chmod 600) — never commit the real authtoken.
+version: 3
+agent:
+  authtoken: PASTE_YOUR_NGROK_AUTHTOKEN
+endpoints:
+  - name: gymguide
+    # Omit url to use your account's free, permanent dev domain (https://<name>.ngrok-free.dev).
+    # url: https://your-name.ngrok-free.dev
+    upstream:
+      url: 8080

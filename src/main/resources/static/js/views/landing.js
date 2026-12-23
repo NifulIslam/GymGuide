@@ -40,7 +40,7 @@ const FEATURES = [
   ["layers", "Goals you can combine", "Build muscle with a strength bias, lose fat while keeping strength — pick a main goal and an optional second one."],
   ["calendar", "Your days, your hours", "Choose which days you train and how long each session lasts. There's always at least one rest day a week."],
   ["play", "Coached one move at a time", "Clear photos, steps, cues and the mistakes to avoid. Hit Done and the next exercise is ready — you can always see what's coming."],
-  ["chart", "Progress that adds up", "Log your sets and GymGuide raises the weight when you've earned it. Missed days stay in grey so you can catch up."],
+  ["chart", "Progress that adds up", "Log your sets. Each good week adds a rep, then a set, and the weight moves only after 4 weeks. Missed work stays available to catch up."],
 ];
 
 export function landingView() {

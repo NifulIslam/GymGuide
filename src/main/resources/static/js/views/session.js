@@ -1,6 +1,8 @@
-import { api, catalog } from "../api.js";
+import { api } from "../api.js";
 import { go } from "../app.js";
-import { busy, confirmDialog, fmtDate, fmtKg, h, icon, modal, plural, titleCase, toast } from "../ui.js";
+import { mediaImg, myCatalog, openEditor } from "../custom.js";
+import { state } from "../app.js";
+import { busy, confirmDialog, fmtDate, fmtWeight, h, icon, modal, plural, showWeight, titleCase, toKg, unitLabel, weightUnit, fmtKg } from "../ui.js";
 
 const ROLE_LABEL = { MAIN: "Main lift", COMPOUND: "Compound", ISOLATION: "Isolation", CORE: "Core", CARDIO: "Cardio" };
 
@@ -11,12 +13,13 @@ function fmtRest(sec) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-function flip(ex, { controls = true } = {}) {
+function flip(ex, media = ex.media, { controls = true } = {}) {
+  const own = typeof media[0] === "object";
   const box = h("div", { class: "flip" },
-    h("img", { src: ex.images[0], alt: `${ex.name} — start position`, width: 560, height: 350, decoding: "async" }),
-    ex.images[1] ? h("img", { src: ex.images[1], alt: `${ex.name} — end position`, width: 560, height: 350, decoding: "async" }) : null,
-    h("div", { class: "flip-label" }, h("span", { class: "pill" }, "Start ⇄ finish")));
-  if (controls && ex.images[1]) {
+    mediaImg(media[0], { alt: `${ex.name} — ${own ? "your photo" : "start position"}`, width: 560, height: 350, decoding: "async" }),
+    media[1] ? mediaImg(media[1], { alt: `${ex.name} — ${typeof media[1] === "object" ? "your photo" : "end position"}`, width: 560, height: 350, decoding: "async" }) : null,
+    h("div", { class: "flip-label" }, h("span", { class: "pill" }, own ? "Your photos" : media[1] ? "Start ⇄ finish" : "Photo")));
+  if (controls && media[1]) {
     const btn = h("button", { class: "btn sm ghost icon", "aria-label": "Pause animation", onclick: () => {
       box.classList.toggle("paused");
       btn.replaceChildren(icon(box.classList.contains("paused") ? "play" : "pause"));
@@ -26,14 +29,34 @@ function flip(ex, { controls = true } = {}) {
   return box;
 }
 
+/** Flip view plus a thumbnail strip when there are more photos than fit in one flip. */
+function gallery(ex) {
+  const media = ex.media;
+  let box = flip(ex);
+  if (media.length <= 2) return box;
+  const thumbs = h("div", { class: "thumbs" }, media.map((m, i) =>
+    h("button", { class: "thumb", type: "button", "aria-label": `Show photo ${i + 1}`, onclick: (e) => {
+      for (const t of thumbs.children) t.classList.toggle("active", t === e.currentTarget);
+      const next = flip(ex, [m], { controls: false });
+      box.replaceWith(next);
+      box = next;
+    } }, mediaImg(m, { alt: "", width: 72, height: 54, loading: "lazy" }))));
+  return h("div", { class: "gallery" }, box, thumbs);
+}
+
+function notesBlock(ex) {
+  return ex.notes ? h("div", { class: "notice mine" }, icon("note"), h("div", null, h("b", null, "My notes"), h("span", { class: "pre" }, ex.notes))) : null;
+}
+
 function guideTabs(ex) {
+  const empty = (what) => h("p", { class: "small muted" }, `No ${what} yet. Use Edit to add your own.`);
   const panels = {
-    how: h("ol", { class: "howto" }, ex.steps.map((s) => h("li", null, s))),
-    cues: h("ul", { class: "bullets good" }, ex.cues.map((c) => h("li", null, icon("check"), c))),
-    avoid: h("ul", { class: "bullets bad" }, ex.mistakes.map((m) => h("li", null, icon("x"), m))),
+    how: ex.steps.length ? h("ol", { class: "howto" }, ex.steps.map((s) => h("li", null, s))) : empty("steps"),
+    cues: ex.cues.length ? h("ul", { class: "bullets good" }, ex.cues.map((c) => h("li", null, icon("check"), c))) : empty("do's"),
+    avoid: ex.mistakes.length ? h("ul", { class: "bullets bad" }, ex.mistakes.map((m) => h("li", null, icon("x"), m))) : empty("don'ts"),
   };
   const holder = h("div", null, panels.how);
-  const tabs = h("div", { class: "tabs", role: "tablist" }, [["how", "How to do it"], ["cues", "Form cues"], ["avoid", "Mistakes to avoid"]].map(([k, l]) =>
+  const tabs = h("div", { class: "tabs", role: "tablist" }, [["how", "How to do it"], ["cues", "Do's"], ["avoid", "Don'ts"]].map(([k, l]) =>
     h("button", { role: "tab", "aria-selected": String(k === "how"), onclick: (e) => {
       for (const b of tabs.children) b.setAttribute("aria-selected", String(b === e.currentTarget));
       holder.replaceChildren(panels[k]);
@@ -41,17 +64,33 @@ function guideTabs(ex) {
   return [tabs, holder];
 }
 
-export function exerciseDetail(ex) {
+function editButton(onclick) {
+  return h("button", { class: "btn ghost sm", type: "button", onclick }, icon("edit"), "Edit");
+}
+
+/** Read-only exercise guide. Pass onEdit to show an Edit button. */
+export function exerciseDetail(ex, { onEdit } = {}) {
   return h("div", { class: "stack", style: { "--gap": "14px" } },
-    h("div", { style: { borderRadius: "16px", overflow: "hidden" } }, flip(ex)),
+    h("div", { style: { borderRadius: "16px", overflow: "hidden" } }, gallery(ex)),
     h("div", { class: "row wrapable" },
       ex.primary.map((m) => h("span", { class: "pill dark" }, titleCase(m))),
       ex.secondary.map((m) => h("span", { class: "pill" }, titleCase(m))),
-      h("span", { class: "pill" }, titleCase(ex.level))),
+      h("span", { class: "pill" }, titleCase(ex.level)),
+      ex.edited ? h("span", { class: "pill accent" }, icon("edit"), "Edited by you") : null,
+      onEdit ? h("span", { style: { flex: 1 } }) : null,
+      onEdit ? editButton(onEdit) : null),
+    notesBlock(ex),
     ...guideTabs(ex));
 }
 
-// ------------------------------------------------------------------ rest timer
+/** Opens the guide in a modal; Edit swaps it for the editor. */
+export function showExercise(ex, onChange) {
+  const close = modal(ex.name, exerciseDetail(ex, { onEdit: () => {
+    close();
+    openEditor(ex, { onChange });
+  } }), { wide: true });
+}
+
 
 const timer = (() => {
   let el, raf, end, total, audio;
@@ -120,11 +159,10 @@ const timer = (() => {
   return { start, stop };
 })();
 
-// ------------------------------------------------------------------ view
 
 export async function sessionView(indexStr) {
   const index = Number(indexStr);
-  const cat = await catalog();
+  let cat = await myCatalog();
   let week = await api("/plan/current");
   let day = week.days[index];
   if (!day || day.rest) {
@@ -165,6 +203,14 @@ export async function sessionView(indexStr) {
     day = week.days[index];
   }
 
+  async function refresh() {
+    try {
+      [cat, week] = await Promise.all([myCatalog(), api("/plan/current")]);
+      day = week.days[index];
+      paint();
+    } catch (e) { toast(e.message, "error"); }
+  }
+
   function paint() {
     const required = day.exercises.filter((e) => !e.plan.optional);
     const resolved = required.filter((e) => e.state !== "PENDING").length;
@@ -196,12 +242,12 @@ export async function sessionView(indexStr) {
       }
       const meta = e.plan.role === "CARDIO" ? `${e.plan.cardioMinutes} min${e.plan.optional ? " · optional" : ""}` : `${e.plan.sets} × ${e.plan.repsLabel}`;
       items.push(h("button", { class: `queue-item ${e.state} ${i === slot && day.status !== "DONE" ? "current" : ""}`, onclick: () => {
-        if (day.status === "DONE") return showDetail(ex);
+        if (day.status === "DONE") return showExercise(ex, refresh);
         slot = i;
         paint();
         window.scrollTo({ top: 0, behavior: "smooth" });
       } },
-      h("img", { src: ex.images[0], alt: "", loading: "lazy", width: 44, height: 44 }),
+      mediaImg(ex.media[0], { alt: "", loading: "lazy", width: 44, height: 44 }),
       h("div", null, h("div", { class: "n" }, e.plan.name), h("div", { class: "m" }, meta)),
       h("span", { class: "queue-state" }, e.state === "DONE" ? icon("check") : e.state === "SKIPPED" ? icon("skip") : null)));
     });
@@ -222,11 +268,6 @@ export async function sessionView(indexStr) {
     queue.replaceChildren(...items);
   }
 
-  function showDetail(ex) {
-    modal(ex.name, exerciseDetail(ex), { wide: true });
-  }
-
-  // -------------------------------------------------------------- player
 
   function player(e) {
     const p = e.plan;
@@ -244,8 +285,11 @@ export async function sessionView(indexStr) {
           h("span", { class: `pill ${p.role === "MAIN" ? "accent" : ""}` }, ROLE_LABEL[p.role]),
           ex.primary.filter((m) => m !== "CARDIO").map((m) => h("span", { class: "pill dark" }, titleCase(m))),
           ex.secondary.map((m) => h("span", { class: "pill" }, titleCase(m))),
-          p.optional ? h("span", { class: "pill" }, "Optional") : null)),
-      doneAlready ? h("span", { class: `pill ${e.state === "DONE" ? "good" : ""}` }, e.state === "DONE" ? icon("check") : icon("skip"), e.state === "DONE" ? "Done" : "Skipped") : null);
+          p.optional ? h("span", { class: "pill" }, "Optional") : null,
+          ex.edited ? h("span", { class: "pill accent" }, icon("edit"), "Yours") : null)),
+      h("div", { class: "row", style: { gap: "8px", flex: "none" } },
+        doneAlready ? h("span", { class: `pill ${e.state === "DONE" ? "good" : ""}` }, e.state === "DONE" ? icon("check") : icon("skip"), e.state === "DONE" ? "Done" : "Skipped") : null,
+        editButton(() => openEditor(ex, { onChange: refresh }))));
 
     const rx = cardio
       ? h("div", { class: "rx" },
@@ -256,7 +300,7 @@ export async function sessionView(indexStr) {
       : h("div", { class: "rx" },
         h("div", null, h("b", null, p.sets), h("span", null, "sets")),
         h("div", null, h("b", null, p.repsLabel.replace(/ reps.*| s hold/, "")), h("span", null, /hold/.test(p.repsLabel) ? "sec hold" : /each side/.test(p.repsLabel) ? "reps each side" : "reps")),
-        h("div", null, h("b", null, e.suggestedKg != null ? fmtKg(e.suggestedKg) : "BW"), h("span", null, e.suggestedKg != null ? (p.loadUnit || "kg") : "bodyweight")),
+        h("div", null, h("b", null, e.suggestedKg != null ? fmtKg(showWeight(e.suggestedKg, weightUnit(state.profile))) : "BW"), h("span", null, e.suggestedKg != null ? unitLabel(weightUnit(state.profile)) : "bodyweight")),
         h("div", null, h("b", null, fmtRest(p.restSec)), h("span", null, "rest")));
 
     const coachText = cardio ? p.cardioProtocol : e.progression;
@@ -281,9 +325,10 @@ export async function sessionView(indexStr) {
         h("button", { class: "btn ghost", onclick: () => openSwap(e) }, icon("swap"), "Swap"));
 
     return h("div", { class: "card solid player" },
-      flip(ex),
+      gallery(ex),
       h("div", { class: "player-body" },
         lockedNote, warm, head, rx, coach, logger, actions,
+        ex.notes ? h("div", { style: { marginTop: "22px" } }, notesBlock(ex)) : null,
         ...guideTabs(ex)));
   }
 
@@ -302,15 +347,18 @@ export async function sessionView(indexStr) {
   function setLogger(e, disabled) {
     const p = e.plan;
     const timed = /hold/.test(p.repsLabel);
+    const unit = weightUnit(state.profile);
+    const label = unitLabel(unit);
+    const shown = e.suggestedKg == null ? null : showWeight(e.suggestedKg, unit);
     const hasLoad = e.suggestedKg != null || p.loadUnit;
-    const key = String(e.plan.slot);
-    const rows = drafts[key] ||= Array.from({ length: p.sets }, () => ({ kg: e.suggestedKg ?? null, reps: p.repsMax, logged: false }));
-    while (rows.length < p.sets) rows.push({ kg: e.suggestedKg ?? null, reps: p.repsMax, logged: false });
+    const key = `${e.plan.slot}.${unit}`;
+    const rows = drafts[key] ||= Array.from({ length: p.sets }, () => ({ kg: shown, reps: p.repsMax, logged: false }));
+    while (rows.length < p.sets) rows.push({ kg: shown, reps: p.repsMax, logged: false });
 
     const list = h("div", { class: "sets" });
-    const head = h("div", { class: "sets-head" }, h("span", null, "Set"), h("span", null, hasLoad ? "kg" : "Extra kg"), h("span", null, timed ? "Seconds" : "Reps"), h("span", null, ""));
+    const head = h("div", { class: "sets-head" }, h("span", null, "Set"), h("span", null, hasLoad ? label : `Extra ${label}`), h("span", null, timed ? "Seconds" : "Reps"), h("span", null, ""));
     rows.slice(0, p.sets).forEach((r, i) => {
-      const kg = h("input", { class: "input", type: "number", inputMode: "decimal", min: 0, max: 1000, step: 0.5, value: r.kg ?? "", placeholder: hasLoad ? "kg" : "0", disabled,
+      const kg = h("input", { class: "input", type: "number", inputMode: "decimal", min: 0, max: unit === "KG" ? 1000 : 2200, step: unit === "KG" ? 0.5 : 1, value: r.kg ?? "", placeholder: hasLoad ? label : "0", disabled,
         "aria-label": `Set ${i + 1} weight`, oninput: () => { r.kg = kg.value === "" ? null : Number(kg.value); saveDrafts(); } });
       const reps = h("input", { class: "input", type: "number", inputMode: "numeric", min: 0, max: 600, step: 1, value: r.reps ?? "", disabled,
         "aria-label": `Set ${i + 1} ${timed ? "seconds" : "reps"}`, oninput: () => { r.reps = reps.value === "" ? null : Number(reps.value); saveDrafts(); } });
@@ -330,7 +378,7 @@ export async function sessionView(indexStr) {
       const ticked = chosen.filter((r) => r.logged);
       return (ticked.length ? ticked : chosen)
         .filter((r) => r.reps != null)
-        .map((r) => ({ weightKg: r.kg, reps: r.reps }));
+        .map((r) => ({ weightKg: toKg(r.kg, unit), reps: r.reps }));
     };
     return wrap;
   }
@@ -416,7 +464,7 @@ export async function sessionView(indexStr) {
           } catch (err) { toast(err.message, "error"); }
         });
       } },
-      h("img", { src: a.image, alt: "", loading: "lazy", width: 64, height: 48 }),
+      mediaImg(cat.byId[a.id]?.media[0] || a.image, { alt: "", loading: "lazy", width: 64, height: 48 }),
       h("div", null, h("div", { style: { fontWeight: 600 } }, a.name), h("div", { class: "small muted" }, cat.byId[a.id]?.primary.map(titleCase).join(", "))),
       icon("arrowRight"))));
     } catch (err) {

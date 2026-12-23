@@ -228,7 +228,6 @@ public class PlanGenerator {
         }
     }
 
-    // ---------------------------------------------------------------- weekly analysis
 
     List<VolumeRow> volume(ProfileSnapshot p, List<PlanDay> days) {
         Map<Muscle, Double> sets = new EnumMap<>(Muscle.class);
@@ -287,7 +286,7 @@ public class PlanGenerator {
             });
         }
         n.add("End each set with the listed reps in reserve (RIR) — the last rep should be hard, but training to failure isn't required.");
-        n.add("Progression: when every set reaches the top of the rep range, the next session's weight goes up (≈2.5 kg upper body, 5 kg lower body).");
+        n.add("Progression: each successful week adds a rep, then a set, and the weight moves only after 4 weeks on the same load. When the weight goes up, reps and sets step back down.");
         long low = volume.stream().filter(v -> v.status().equals("LOW") && !SMALL.contains(Muscle.valueOf(v.muscle()))).count();
         if (low > 0) n.add("Some muscles fall below the target range. More days, longer sessions or more equipment will raise weekly volume.");
         n.add("Planned cardio: " + cardioMinutes + " min this week. Health guidelines recommend 150–300 min of moderate activity weekly — daily walking counts.");

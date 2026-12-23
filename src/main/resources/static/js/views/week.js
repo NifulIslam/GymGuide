@@ -1,6 +1,7 @@
-import { api, catalog } from "../api.js";
+import { api } from "../api.js";
 import { go, state } from "../app.js";
-import { busy, confirmDialog, fmtDate, greeting, h, icon, parseDate, plural, titleCase, toast } from "../ui.js";
+import { mediaImg, myCatalog } from "../custom.js";
+import { busy, confirmDialog, fmtDate, fmtWeight, greeting, h, icon, parseDate, plural, titleCase, toast, weightUnit } from "../ui.js";
 
 const STATUS_PILL = {
   DONE: ["good", "Done"],
@@ -66,12 +67,45 @@ function todayCard(day, cat) {
     h("div", { class: "today-list" }, day.exercises.map((e) => {
       const ex = cat.byId[e.plan.exerciseId];
       const meta = e.plan.role === "CARDIO" ? `${e.plan.cardioMinutes} min${e.plan.optional ? " · optional" : ""}`
-        : `${e.plan.sets} × ${e.plan.repsLabel}${e.suggestedKg != null ? ` · ${e.suggestedKg} kg` : ""}`;
+        : `${e.plan.sets} × ${e.plan.repsLabel}${e.suggestedKg != null ? ` · ${fmtWeight(e.suggestedKg, weightUnit(state.profile))}` : ""}`;
       return h("div", { class: `today-item ${e.state !== "PENDING" ? "done" : ""}` },
-        h("img", { src: ex?.images[0], alt: "", loading: "lazy", width: 52, height: 40 }),
+        mediaImg(ex?.media[0], { alt: "", loading: "lazy", width: 52, height: 40 }),
         h("div", null, h("div", { class: "n" }, e.plan.name), h("div", { class: "m" }, meta)),
         e.state === "DONE" ? h("span", { class: "pill good" }, icon("check")) : e.state === "SKIPPED" ? h("span", { class: "pill" }, "Skipped") : null);
     })));
+}
+
+function volumeLabel(kg) {
+  const unit = weightUnit(state.profile);
+  const v = unit === "KG" ? kg : kg * 2.2046226218;
+  return v >= 10000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v));
+}
+
+function catchUpCard(week, cat) {
+  const items = (week.catchUp || []).filter((c) => c.state === "PENDING");
+  if (!items.length) return null;
+  return h("div", { class: "card" },
+    h("div", { class: "card-title" }, h("h3", { class: "h3" }, "Missed last week"), h("span", { class: "pill missed" }, `${items.length} left`)),
+    h("p", { class: "small muted", style: { margin: "0 0 12px" } }, "These were skipped or not finished. Do them any day this week — they stay optional."),
+    items.map((c) => {
+      const ex = cat.byId[c.exercise.plan.exerciseId];
+      const meta = `${c.exercise.plan.sets} × ${c.exercise.plan.repsLabel}`;
+      return h("div", { class: "today-item" },
+        mediaImg(ex?.media?.[0], { alt: "", loading: "lazy", width: 52, height: 40 }),
+        h("div", null, h("div", { class: "n" }, c.exercise.plan.name), h("div", { class: "m" }, `${meta} · from ${fmtDate(c.fromDate, { weekday: "short", month: "short", day: "numeric" })}`)),
+        h("div", { class: "row", style: { gap: "6px" } },
+          h("button", { class: "btn sm", onclick: (ev) => logCatch(c.id, "DONE", ev.currentTarget) }, "Done"),
+          h("button", { class: "btn ghost sm", onclick: (ev) => logCatch(c.id, "SKIP", ev.currentTarget) }, "Skip")));
+    }));
+}
+
+async function logCatch(id, action, button) {
+  await busy(button, async () => {
+    try {
+      await api(`/plan/catch-up/${id}`, { method: "POST", body: { action } });
+      go("/week");
+    } catch (e) { toast(e.message, "error"); }
+  });
 }
 
 function statsCard(week) {
@@ -82,7 +116,7 @@ function statsCard(week) {
     h("div", { class: "stats" },
       h("div", { class: "stat" }, h("b", null, `${s.completedThisWeek}/${s.plannedThisWeek}`), h("span", null, "sessions this week")),
       h("div", { class: "stat" }, h("b", null, s.setsThisWeek), h("span", null, "sets logged")),
-      h("div", { class: "stat" }, h("b", null, s.volumeKgThisWeek >= 10000 ? `${(s.volumeKgThisWeek / 1000).toFixed(1)}t` : s.volumeKgThisWeek), h("span", null, "kg lifted")),
+      h("div", { class: "stat" }, h("b", null, volumeLabel(s.volumeKgThisWeek)), h("span", null, `${weightUnit(state.profile) === "KG" ? "kg" : "lb"} lifted`)),
       h("div", { class: "stat" }, h("b", null, week.cardioMinutes), h("span", null, "cardio min planned"))),
     h("div", { class: "bars", "aria-label": "Sessions completed per week" }, s.history.map((w, i) =>
       h("div", { class: i === s.history.length - 1 ? "cur" : "" },
@@ -112,7 +146,7 @@ function zonesCard(week) {
 }
 
 export async function weekView() {
-  const [week, cat] = await Promise.all([api("/plan/current"), catalog()]);
+  const [week, cat] = await Promise.all([api("/plan/current"), myCatalog()]);
   const name = state.profile?.displayName || state.profile?.username;
   const focus = focusDay(week);
   const missed = week.days.filter((d) => d.status === "MISSED").length;
@@ -143,6 +177,7 @@ export async function weekView() {
     h("div", { class: "dash-grid" },
       h("div", { class: "stack", style: { "--gap": "20px" } },
         todayCard(focus, cat),
+        catchUpCard(week, cat),
         h("div", { class: "card" },
           h("div", { class: "card-title" }, h("h3", { class: "h3" }, "Why your plan looks like this"), h("span", { class: "pill" }, icon("book"), "Evidence-based")),
           h("ol", { class: "notes" }, week.notes.map((n) => h("li", null, n))))),

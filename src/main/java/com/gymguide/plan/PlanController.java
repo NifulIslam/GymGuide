@@ -63,6 +63,12 @@ public class PlanController {
         return plans.alternatives(user.id(), day, slot);
     }
 
+    @PostMapping("/catch-up/{id}")
+    public WeekView catchUp(@AuthenticationPrincipal AuthUser user, @PathVariable java.util.UUID id,
+                            @Valid @RequestBody LogRequest req) {
+        return plans.logCatchUp(user.id(), id, req);
+    }
+
     @PostMapping("/days/{day}/exercises/{slot}/swap")
     public WeekView swap(@AuthenticationPrincipal AuthUser user, @PathVariable int day, @PathVariable int slot,
                          @Valid @RequestBody SwapRequest req) {

@@ -63,6 +63,11 @@ const ICONS = {
   key: "M15 7a4 4 0 11-3.9 5H8v3H5v-3H3v-3h8.1A4 4 0 0115 7z",
   book: "M4 4h6a3 3 0 013 3v13a2 2 0 00-2-2H4zM20 4h-6a3 3 0 00-3 3v13a2 2 0 012-2h7z",
   home: "M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1z",
+  plus: "M12 5v14M5 12h14",
+  up: "M6 15l6-6 6 6",
+  down: "M6 9l6 6 6-6",
+  image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9.5h.01",
+  note: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
 };
 
 export function icon(name, cls) {
@@ -155,6 +160,35 @@ export function field(label, control, { hint, id } = {}) {
 export function fmtKg(kg) {
   if (kg == null) return "—";
   return Number.isInteger(kg) ? String(kg) : kg.toFixed(1).replace(/\.0$/, "");
+}
+
+const LB_PER_KG = 2.2046226218;
+
+export function weightUnit(profile) {
+  return profile?.weightUnit === "KG" ? "KG" : "LB";
+}
+
+export function unitLabel(unit) {
+  return unit === "KG" ? "kg" : "lb";
+}
+
+/** Stored kilograms → the number shown in the user's unit. */
+export function showWeight(kg, unit) {
+  if (kg == null) return null;
+  const v = unit === "KG" ? kg : kg * LB_PER_KG;
+  return Math.round(v * 10) / 10;
+}
+
+/** A number the user typed → kilograms for the API. */
+export function toKg(value, unit) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return unit === "KG" ? n : Math.round((n / LB_PER_KG) * 100) / 100;
+}
+
+export function fmtWeight(kg, unit) {
+  const v = showWeight(kg, unit);
+  return v == null ? "—" : `${fmtKg(v)} ${unitLabel(unit)}`;
 }
 
 export function plural(n, word, many) {

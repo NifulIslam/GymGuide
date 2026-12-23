@@ -34,7 +34,8 @@ public final class ProfileDtos {
             @NotNull(message = "Pick a split") SplitType split,
             @NotBlank(message = "Timezone missing") @Size(max = 64) String timezone,
             @NotNull @Size(max = 40) List<@NotBlank @Size(max = 40) String> equipment,
-            @NotEmpty(message = "Pick your training days") Map<String, Integer> schedule) {
+            @NotEmpty(message = "Pick your training days") Map<String, Integer> schedule,
+            @Size(max = 2) String weightUnit) {
     }
 
     public record ProfileView(
@@ -53,6 +54,7 @@ public final class ProfileDtos {
             Map<String, Integer> schedule,
             boolean onboarded,
             Double bmi,
-            Instant createdAt) {
+            Instant createdAt,
+            String weightUnit) {
     }
 }

@@ -91,7 +91,7 @@ class PlanFlowTest extends ApiTestSupport {
     }
 
     @Test
-    void hittingTheTopOfTheRangeRaisesTheNextSuggestedLoad() throws Exception {
+    void hittingTheTargetKeepsTheWeightAndRecordsTheSession() throws Exception {
         String token = onboardedUser();
         JsonNode first = week(token).get("days").get(WEDNESDAY).get("exercises").get(0);
         assertThat(first.get("suggestedKg").isNull()).isFalse();
@@ -100,9 +100,10 @@ class PlanFlowTest extends ApiTestSupport {
         JsonNode after = read(postAs(token, "/api/plan/days/" + WEDNESDAY + "/exercises/0", done(first))
                 .andExpect(status().isOk()).andReturn());
         JsonNode same = after.get("days").get(WEDNESDAY).get("exercises").get(0);
-        assertThat(same.get("suggestedKg").asDouble()).isGreaterThan(start);
-        assertThat(same.get("progression").asString()).contains("move up");
+        assertThat(same.get("suggestedKg").asDouble()).isEqualTo(start);
+        assertThat(same.get("progression").asString()).contains("4 weeks");
         assertThat(same.get("last").asString()).startsWith("Last time");
+        assertThat(after.get("weightUnit").asString()).isEqualTo("LB");
     }
 
     @Test

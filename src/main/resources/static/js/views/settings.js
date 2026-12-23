@@ -1,6 +1,6 @@
 import { api, catalog, session } from "../api.js";
-import { loadProfile, signOut, state } from "../app.js";
-import { DAY_KEYS, SHORT_DAYS, busy, confirmDialog, field, formError, h, icon, modal, titleCase, toast } from "../ui.js";
+import { go, loadProfile, signOut, state } from "../app.js";
+import { DAY_KEYS, SHORT_DAYS, busy, confirmDialog, field, fmtWeight, formError, h, icon, modal, titleCase, toast, weightUnit } from "../ui.js";
 import { recoveryCodeStep } from "./auth.js";
 import { GOALS } from "./setup.js";
 
@@ -19,11 +19,11 @@ function pwInput(autocomplete) {
 export async function settingsView() {
   const [profile, account, questions, cat] = await Promise.all([loadProfile(true), api("/account"), api("/auth/questions"), catalog()]);
 
-  // ---------------------------------------------------------- profile summary
   const facts = [
     ["Name", profile.displayName || "—"],
     ["Height", profile.heightCm ? `${profile.heightCm} cm` : "—"],
-    ["Weight", profile.weightKg ? `${profile.weightKg} kg` : "—"],
+    ["Weight", profile.weightKg ? fmtWeight(profile.weightKg, weightUnit(profile)) : "—"],
+    ["Units", weightUnit(profile) === "KG" ? "Kilograms" : "Pounds"],
     ["Age", profile.age ?? "—"],
     ["BMI", profile.bmi ?? "—"],
     ["Experience", profile.experience ? titleCase(profile.experience) : "—"],
@@ -31,16 +31,31 @@ export async function settingsView() {
     ["Second goal", profile.secondaryGoal ? goalName(profile.secondaryGoal) : "None"],
   ];
   const days = DAY_KEYS.map((k, i) => profile.schedule?.[k] ? `${SHORT_DAYS[i]} ${profile.schedule[k]}m` : null).filter(Boolean);
-  const profileCard = section("profile", "Training profile", "Changing anything here rebuilds this week's plan. Logged history is kept.",
+  const unitBtn = (u, label) => h("button", { class: "chip", type: "button", "aria-pressed": String(weightUnit(profile) === u), onclick: async (ev) => {
+    if (weightUnit(profile) === u) return;
+    await busy(ev.currentTarget, async () => {
+      try {
+        state.profile = await api("/profile", { method: "PUT", body: {
+          displayName: profile.displayName, heightCm: profile.heightCm, weightKg: profile.weightKg, age: profile.age,
+          sex: profile.sex, experience: profile.experience, primaryGoal: profile.primaryGoal, secondaryGoal: profile.secondaryGoal,
+          split: profile.split, timezone: profile.timezone, equipment: profile.equipment, schedule: profile.schedule, weightUnit: u,
+        } });
+        toast(`Weights now show in ${label}. Past logs were converted.`);
+        go("/settings");
+      } catch (err) { toast(err.message, "error"); }
+    });
+  } }, label);
+
+  const profileCard = section("profile", "Training profile", "Changing goals rebuilds the week. Changing only the days spreads unfinished work across the days you keep. Logged history is kept.",
     h("div", { class: "stats facts" },
       facts.map(([k, v]) => h("div", { class: "stat" }, h("span", null, k), h("div", { style: { fontWeight: 600, fontSize: "16px", marginTop: "4px" } }, String(v))))),
     h("div", { class: "row wrapable" },
       h("span", { class: "pill" }, icon("calendar"), days.join(" · ") || "No days"),
       h("span", { class: "pill" }, icon("dumbbell"), `${profile.equipment?.length || 0} of ${cat.equipment.length} equipment`),
       h("span", { class: "pill" }, icon("clock"), profile.timezone || "UTC")),
+    h("div", { class: "chips" }, unitBtn("LB", "Pounds"), unitBtn("KG", "Kilograms")),
     h("div", null, h("a", { class: "btn", href: "#/setup" }, icon("edit"), profile.onboarded ? "Edit profile & plan" : "Finish setup")));
 
-  // ---------------------------------------------------------- password
   const pwErr = h("div");
   const cur = pwInput("current-password");
   const nw = pwInput("new-password");
@@ -58,7 +73,6 @@ export async function settingsView() {
     });
   } }, pwErr, h("div", { class: "form-grid" }, field("Current password", cur), field("New password", nw, { hint: "10+ characters with a letter and a number." })), h("div", null, pwBtn));
 
-  // ---------------------------------------------------------- security question
   const sqErr = h("div");
   const q = h("select", { class: "input" }, questions.map((x) => h("option", { value: x.id }, x.text)));
   q.value = account.securityQuestion;
@@ -77,7 +91,6 @@ export async function settingsView() {
     });
   } }, sqErr, field("Question", q), h("div", { class: "form-grid" }, field("New answer", ans), field("Current password", sqPw)), h("div", null, sqBtn));
 
-  // ---------------------------------------------------------- recovery code
   const rcBtn = h("button", { class: "btn ghost", onclick: () => {
     const err = h("div");
     const p = pwInput("current-password");
@@ -98,7 +111,6 @@ export async function settingsView() {
     p.focus();
   } }, icon("key"), "Generate a new recovery code");
 
-  // ---------------------------------------------------------- sessions & deletion
   const allOut = h("button", { class: "btn ghost", onclick: async () => {
     if (!await confirmDialog("Sign out everywhere?", "Every device, including this one, will need to sign in again.", { confirm: "Sign out everywhere" })) return;
     await busy(allOut, async () => {

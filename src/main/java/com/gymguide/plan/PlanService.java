@@ -3,6 +3,8 @@ package com.gymguide.plan;
 import com.gymguide.catalog.Catalog;
 import com.gymguide.catalog.ExerciseDef;
 import com.gymguide.common.ApiException;
+import com.gymguide.custom.CustomContent;
+import com.gymguide.custom.CustomizationService;
 import com.gymguide.plan.PlanDtos.Action;
 import com.gymguide.plan.PlanDtos.Alternative;
 import com.gymguide.plan.PlanDtos.DayStatus;
@@ -19,13 +21,20 @@ import com.gymguide.plan.domain.Enums.Role;
 import com.gymguide.plan.domain.PlanModel.PlanDay;
 import com.gymguide.plan.domain.PlanModel.PlannedExercise;
 import com.gymguide.plan.domain.PlanModel.WeekPlan;
+import com.gymguide.plan.engine.LiftProgression;
 import com.gymguide.plan.engine.LoadEstimator;
 import com.gymguide.plan.engine.PlanGenerator;
 import com.gymguide.plan.engine.ProfileSnapshot;
+import com.gymguide.plan.engine.ScheduleAdjuster;
+import com.gymguide.plan.engine.WeightUnits;
+import com.gymguide.plan.store.CatchUpItem;
+import com.gymguide.plan.store.CatchUpRepository;
 import com.gymguide.plan.store.DayProgress;
 import com.gymguide.plan.store.DayProgressRepository;
 import com.gymguide.plan.store.ExerciseLog;
 import com.gymguide.plan.store.ExerciseLogRepository;
+import com.gymguide.plan.store.LiftProgress;
+import com.gymguide.plan.store.LiftProgressRepository;
 import com.gymguide.plan.store.WorkoutPlanEntity;
 import com.gymguide.plan.store.WorkoutPlanRepository;
 import com.gymguide.profile.ProfileService;
@@ -60,7 +69,7 @@ import java.util.stream.Collectors;
 public class PlanService {
 
     /** Bump when catalog or planner rules change so stored plans regenerate. */
-    static final String PLANNER_REVISION = "2026.12-r1";
+    static final String PLANNER_REVISION = "2026.12-r2";
     private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
 
     private final UserRepository users;
@@ -69,17 +78,25 @@ public class PlanService {
     private final ExerciseLogRepository logs;
     private final PlanGenerator generator;
     private final Catalog catalog;
+    private final CustomizationService custom;
+    private final LiftProgressRepository lifts;
+    private final CatchUpRepository catchUps;
     private final JsonMapper json;
     private final Clock clock;
 
     public PlanService(UserRepository users, WorkoutPlanRepository plans, DayProgressRepository progress,
-                       ExerciseLogRepository logs, PlanGenerator generator, Catalog catalog, JsonMapper json, Clock clock) {
+                       ExerciseLogRepository logs, PlanGenerator generator, Catalog catalog,
+                       CustomizationService custom, LiftProgressRepository lifts, CatchUpRepository catchUps,
+                       JsonMapper json, Clock clock) {
         this.users = users;
         this.plans = plans;
         this.progress = progress;
         this.logs = logs;
         this.generator = generator;
         this.catalog = catalog;
+        this.custom = custom;
+        this.lifts = lifts;
+        this.catchUps = catchUps;
         this.json = json;
         this.clock = clock;
     }
@@ -88,7 +105,6 @@ public class PlanService {
     private record Ctx(UserAccount user, ProfileSnapshot profile, LocalDate today, WorkoutPlanEntity entity, WeekPlan plan) {
     }
 
-    // ------------------------------------------------------------------ queries
 
     @Transactional
     public WeekView currentWeek(UUID userId) {
@@ -101,12 +117,13 @@ public class PlanService {
         PlanDay day = day(c, dayIndex);
         PlannedExercise current = exercise(day, slot);
         Set<String> exclude = day.exercises().stream().map(PlannedExercise::exerciseId).collect(Collectors.toSet());
+        Map<String, CustomContent> mine = custom.overrides(userId);
         return generator.alternatives(c.profile(), current.exerciseId(), exclude).stream()
-                .map(e -> new Alternative(e.id(), e.name(), e.images().isEmpty() ? null : e.images().getFirst(), e.load()))
+                .map(e -> new Alternative(e.id(), displayName(e.name(), mine.get(e.id())),
+                        e.images().isEmpty() ? null : e.images().getFirst(), e.load()))
                 .toList();
     }
 
-    // ------------------------------------------------------------------ commands
 
     @Transactional
     public WeekView start(UUID userId, int dayIndex) {
@@ -120,7 +137,8 @@ public class PlanService {
     public WeekView log(UUID userId, int dayIndex, int slot, LogRequest req) {
         Ctx c = context(userId);
         PlanDay day = playableDay(c, dayIndex);
-        PlannedExercise pe = exercise(day, slot);
+        PlannedExercise planned = exercise(day, slot);
+        PlannedExercise pe = withLift(c, personalize(planned, custom.overrides(userId).get(planned.exerciseId())));
         DayProgress p = progressFor(c, day, true);
         if (p.getStatus() == DayProgress.Status.COMPLETED) {
             throw ApiException.conflict("day_completed", "This day is already complete. Reset it to redo.");
@@ -129,6 +147,7 @@ public class PlanService {
             p.mark(slot, DayProgress.DONE);
             List<SetEntry> sets = req.sets() == null ? List.of() : req.sets();
             if (pe.role() != Role.CARDIO && !sets.isEmpty()) saveLog(c, day, pe, sets);
+            else if (pe.role() != Role.CARDIO) recordLift(c, pe, false);
         } else {
             p.mark(slot, DayProgress.SKIPPED);
         }
@@ -208,7 +227,6 @@ public class PlanService {
         return currentWeek(userId);
     }
 
-    // ------------------------------------------------------------------ internals
 
     private Ctx context(UUID userId) {
         UserAccount u = loadUser(userId);
@@ -218,17 +236,32 @@ public class PlanService {
         LocalDate weekStart = today.with(DayOfWeek.MONDAY);
         ProfileSnapshot snap = ProfileService.snapshot(u);
         String hash = hash(snap);
+        String structure = structureHash(snap);
 
         WorkoutPlanEntity entity = plans.findByUserIdAndWeekStart(userId, weekStart).orElse(null);
         WeekPlan plan;
         if (entity == null || !hash.equals(entity.getInputsHash())) {
-            plan = generator.generate(snap, weekStart);
+            WeekPlan generated = generator.generate(snap, weekStart);
+            boolean scheduleOnly = entity != null && structure.equals(entity.getStructureHash());
+            if (scheduleOnly) {
+                WeekPlan old = json.readValue(entity.getPlanJson(), WeekPlan.class);
+                Map<LocalDate, DayProgress> byDate = progress.findByUserIdAndDayDateBetween(userId, weekStart, weekStart.plusDays(6))
+                        .stream().collect(Collectors.toMap(DayProgress::getDayDate, p -> p));
+                var adjusted = ScheduleAdjuster.adjust(old, snap, generated, byDate, catalog);
+                plan = adjusted.plan();
+                remapProgress(userId, old, plan, byDate);
+                stashUnplaced(userId, weekStart, adjusted);
+            } else {
+                plan = generated;
+            }
             if (entity == null) entity = new WorkoutPlanEntity(userId, weekStart);
-            entity.replace(hash, json.writeValueAsString(plan));
+            entity.replace(hash, structure, json.writeValueAsString(plan));
             plans.save(entity);
         } else {
             plan = json.readValue(entity.getPlanJson(), WeekPlan.class);
         }
+        seedCatchUp(userId, weekStart);
+        advanceLifts(userId, weekStart);
         return new Ctx(u, snap, today, entity, plan);
     }
 
@@ -247,28 +280,33 @@ public class PlanService {
             }
         }
 
+        Map<String, CustomContent> mine = custom.overrides(c.user().getId());
         List<DayView> days = new ArrayList<>();
         for (PlanDay d : plan.days()) {
             DayProgress p = byDate.get(d.date());
             if (p != null) p.resize(d.exercises().size());
             DayStatus status = status(d, p, c.today());
             List<ExerciseView> ex = new ArrayList<>();
+            int extraSeconds = 0;
             for (int i = 0; i < d.exercises().size(); i++) {
-                PlannedExercise pe = d.exercises().get(i);
+                PlannedExercise planned = d.exercises().get(i);
+                PlannedExercise pe = withLift(c, personalize(planned, mine.get(planned.exerciseId())));
+                extraSeconds += pe.estSeconds() - planned.estSeconds();
                 String state = p == null ? "PENDING" : switch (p.state(i)) {
                     case DayProgress.DONE -> "DONE";
                     case DayProgress.SKIPPED -> "SKIPPED";
                     default -> "PENDING";
                 };
-                ex.add(enrich(pe, state, latest.get(pe.exerciseId())));
+                ex.add(enrich(pe, state, latest.get(pe.exerciseId()), c.user().getWeightUnit()));
             }
+            int estimated = Math.max(0, d.estimatedMinutes() + Math.round(extraSeconds / 60f));
             days.add(new DayView(d.index(), d.date(), d.dayOfWeek(), d.rest(), d.focus(), d.title(), d.subtitle(),
-                    d.muscles(), d.minutes(), d.estimatedMinutes(), d.warmup(), d.cooldown(), status,
+                    d.muscles(), d.minutes(), estimated, d.warmup(), d.cooldown(), status,
                     !d.rest() && !d.date().isAfter(c.today()), p == null ? null : p.getCompletedAt(), ex));
         }
         return new WeekView(start, c.today(), c.user().getTimezone(), plan.splitLabel(), plan.trainingDays(),
                 c.entity().getVersion(), days, plan.volume(), plan.cardioMinutes(), plan.notes(), plan.hrMax(),
-                plan.zone2(), plan.intervals(), stats(c, byDate));
+                plan.zone2(), plan.intervals(), stats(c, byDate), c.user().getWeightUnit(), catchUpViews(c));
     }
 
     static DayStatus status(PlanDay d, DayProgress p, LocalDate today) {
@@ -279,30 +317,16 @@ public class PlanService {
         return d.date().isEqual(today) ? DayStatus.TODAY : DayStatus.MISSED;
     }
 
-    private ExerciseView enrich(PlannedExercise pe, String state, ExerciseLog last) {
+    private ExerciseView enrich(PlannedExercise pe, String state, ExerciseLog last, String unit) {
         if (pe.role() == Role.CARDIO) return new ExerciseView(pe, state, null, null, null);
         ExerciseDef def = catalog.exercise(pe.exerciseId()).orElseThrow();
-        String unit = pe.loadUnit() == null ? "" : " kg";
-        if (last == null) {
-            String first = pe.startKg() == null
-                    ? "First time: pick a variation that lets you finish with " + pe.rir() + " reps in reserve."
-                    : "First time: start around " + fmt(pe.startKg()) + unit + " and adjust so you finish with " + pe.rir() + " reps in reserve.";
-            return new ExerciseView(pe, state, pe.startKg(), first, null);
-        }
-        String lastText = "Last time (" + SHORT.format(last.getPerformedOn()) + "): " + describe(last.getSetsDesc(), "TIME".equals(def.load()));
-        if (last.getTopWeight() == null || pe.startKg() == null) {
-            String p = last.isHitTop() ? "You hit the top of the range — add reps, slow the lowering or pick a harder variation."
-                    : "Aim to beat last time by a rep on at least one set.";
-            return new ExerciseView(pe, state, null, p, lastText);
-        }
-        double top = last.getTopWeight();
-        if (last.isHitTop()) {
-            double next = LoadEstimator.increment(def, top);
-            return new ExerciseView(pe, state, next,
-                    "Every set hit the top of the range last time — move up to " + fmt(next) + unit + ".", lastText);
-        }
-        return new ExerciseView(pe, state, top,
-                "Stay at " + fmt(top) + unit + " until every set reaches " + pe.repsMax() + " reps.", lastText);
+        String load = pe.startKg() == null ? null : WeightUnits.format(pe.startKg(), unit);
+        String note = pe.startKg() == null
+                ? "Aim for " + pe.repsMax() + ". Add a rep next week only after every set hits this target. Weight changes after 4 weeks."
+                : "Aim for " + pe.sets() + " × " + pe.repsMax() + " at " + load + ". Reps go up first; the weight stays for 4 weeks.";
+        String lastText = last == null ? null
+                : "Last time (" + SHORT.format(last.getPerformedOn()) + "): " + describe(last.getSetsDesc(), "TIME".equals(def.load()), unit);
+        return new ExerciseView(pe, state, pe.startKg(), note, lastText);
     }
 
     private void saveLog(Ctx c, PlanDay day, PlannedExercise pe, List<SetEntry> sets) {
@@ -319,6 +343,7 @@ public class PlanService {
             parts.add((s.weightKg() == null ? "-" : fmt(s.weightKg())) + "x" + s.reps());
         }
         logs.save(new ExerciseLog(c.user().getId(), pe.exerciseId(), c.today(), String.join(",", parts), top, volume, hitTop));
+        recordLift(c, pe, hitTop);
     }
 
     private Stats stats(Ctx c, Map<LocalDate, DayProgress> thisWeek) {
@@ -382,8 +407,155 @@ public class PlanService {
                 fresh.hrLow(), fresh.hrHigh(), fresh.optional());
     }
 
+    static String displayName(String catalogName, CustomContent mine) {
+        return mine != null && mine.name() != null ? mine.name() : catalogName;
+    }
+
+    /** Applies the user's own name / sets / reps / rest for an exercise on top of the generated prescription. */
+    static PlannedExercise personalize(PlannedExercise pe, CustomContent mine) {
+        if (mine == null) return pe;
+        String name = displayName(pe.name(), mine);
+        boolean rx = pe.role() != Role.CARDIO && mine.hasPrescription();
+        if (!rx && name.equals(pe.name())) return pe;
+        int sets = rx && mine.sets() != null ? mine.sets() : pe.sets();
+        int repsMin = rx && mine.repsMin() != null ? mine.repsMin() : pe.repsMin();
+        int repsMax = rx && mine.repsMax() != null ? mine.repsMax() : pe.repsMax();
+        int rest = rx && mine.restSec() != null ? mine.restSec() : pe.restSec();
+        String label = rx ? repsLabel(pe.repsLabel(), repsMin, repsMax) : pe.repsLabel();
+        int est = pe.estSeconds();
+        if (rx && pe.sets() > 0) {
+            int perSet = Math.max(20, (pe.estSeconds() - 60) / pe.sets() - pe.restSec());
+            est = 60 + (perSet + rest) * sets;
+        }
+        return new PlannedExercise(pe.slot(), pe.exerciseId(), name, pe.role(), pe.pattern(), sets, repsMin, repsMax,
+                label, rest, pe.rir(), pe.intensity(), pe.startKg(), pe.loadUnit(), est, pe.cardioMinutes(),
+                pe.cardioProtocol(), pe.hrLow(), pe.hrHigh(), pe.optional());
+    }
+
+    static String repsLabel(String original, int min, int max) {
+        String range = min == max ? String.valueOf(min) : min + "–" + max;
+        if (original != null && original.endsWith(" s hold")) return range + " s hold";
+        return range + " reps" + (original != null && original.endsWith(" each side") ? " each side" : "");
+    }
+
+    private void advanceLifts(UUID userId, LocalDate weekStart) {
+        for (LiftProgress row : lifts.findByUserId(userId)) {
+            ExerciseDef def = catalog.exercise(row.getExerciseId()).orElse(null);
+            var step = LiftProgression.advance(row.state(), def, weekStart);
+            row.apply(step.state());
+            lifts.save(row);
+        }
+    }
+
+    private PlannedExercise withLift(Ctx c, PlannedExercise pe) {
+        if (pe.role() == Role.CARDIO) return pe;
+        LiftProgress row = lifts.findByUserIdAndExerciseId(c.user().getId(), pe.exerciseId()).orElse(null);
+        LiftProgression.State state;
+        if (row == null) {
+            state = LiftProgression.seed(pe.startKg(), pe.sets(), pe.repsMin(), pe.repsMax(), c.plan().weekStart());
+            lifts.save(new LiftProgress(c.user().getId(), pe.exerciseId(), state));
+        } else {
+            state = row.state();
+        }
+        String label = repsLabel(pe.repsLabel(), state.targetReps(), state.targetReps());
+        Double kg = state.weightKg() != null ? state.weightKg() : pe.startKg();
+        return new PlannedExercise(pe.slot(), pe.exerciseId(), pe.name(), pe.role(), pe.pattern(), state.sets(),
+                state.targetReps(), state.targetReps(), label, pe.restSec(), pe.rir(), pe.intensity(), kg, pe.loadUnit(),
+                pe.estSeconds(), pe.cardioMinutes(), pe.cardioProtocol(), pe.hrLow(), pe.hrHigh(), pe.optional());
+    }
+
+    private void recordLift(Ctx c, PlannedExercise pe, boolean hit) {
+        LiftProgress row = lifts.findByUserIdAndExerciseId(c.user().getId(), pe.exerciseId())
+                .orElseGet(() -> new LiftProgress(c.user().getId(), pe.exerciseId(),
+                        LiftProgression.seed(pe.startKg(), pe.sets(), pe.repsMin(), pe.repsMax(), c.plan().weekStart())));
+        row.apply(LiftProgression.record(row.state(), hit, c.plan().weekStart()));
+        lifts.save(row);
+    }
+
+    private void seedCatchUp(UUID userId, LocalDate weekStart) {
+        LocalDate prev = weekStart.minusWeeks(1);
+        WorkoutPlanEntity previous = plans.findByUserIdAndWeekStart(userId, prev).orElse(null);
+        if (previous == null) return;
+        WeekPlan old = json.readValue(previous.getPlanJson(), WeekPlan.class);
+        Map<LocalDate, DayProgress> byDate = progress.findByUserIdAndDayDateBetween(userId, prev, prev.plusDays(6))
+                .stream().collect(Collectors.toMap(DayProgress::getDayDate, p -> p));
+        for (PlanDay day : old.days()) {
+            if (day.rest()) continue;
+            DayProgress p = byDate.get(day.date());
+            for (int i = 0; i < day.exercises().size(); i++) {
+                PlannedExercise ex = day.exercises().get(i);
+                if (ex.optional()) continue;
+                char state = p == null || i >= p.getSlotStates().length() ? DayProgress.PENDING : p.state(i);
+                if (state == DayProgress.DONE) continue;
+                rememberCatchUp(userId, weekStart, day.date(), ex);
+            }
+        }
+    }
+
+    private void stashUnplaced(UUID userId, LocalDate weekStart, ScheduleAdjuster.Result adjusted) {
+        for (int i = 0; i < adjusted.unplaced().size(); i++) {
+            rememberCatchUp(userId, weekStart, adjusted.unplacedFrom().get(i), adjusted.unplaced().get(i));
+        }
+    }
+
+    private void rememberCatchUp(UUID userId, LocalDate weekStart, LocalDate from, PlannedExercise ex) {
+        if (catchUps.existsByUserIdAndWeekStartAndFromDateAndExerciseId(userId, weekStart, from, ex.exerciseId())) return;
+        catchUps.save(new CatchUpItem(userId, weekStart, from, ex.exerciseId(), json.writeValueAsString(ex)));
+    }
+
+    private List<PlanDtos.CatchUpView> catchUpViews(Ctx c) {
+        List<PlanDtos.CatchUpView> out = new ArrayList<>();
+        for (CatchUpItem item : catchUps.findByUserIdAndWeekStartOrderByFromDateAsc(c.user().getId(), c.plan().weekStart())) {
+            PlannedExercise pe = withLift(c, json.readValue(item.getPlanJson(), PlannedExercise.class));
+            out.add(new PlanDtos.CatchUpView(item.getId().toString(), item.getFromDate(), item.getStatus(),
+                    enrich(pe, item.getStatus(), null, c.user().getWeightUnit())));
+        }
+        return out;
+    }
+
+    @Transactional
+    public WeekView logCatchUp(UUID userId, UUID id, LogRequest req) {
+        Ctx c = context(userId);
+        CatchUpItem item = catchUps.findByIdAndUserId(id, userId)
+                .orElseThrow(() -> ApiException.notFound("No such catch-up exercise."));
+        if (!"PENDING".equals(item.getStatus())) throw ApiException.conflict("already_logged", "That catch-up is already logged.");
+        PlannedExercise pe = withLift(c, json.readValue(item.getPlanJson(), PlannedExercise.class));
+        if (req.action() == Action.DONE) {
+            item.setStatus("DONE");
+            List<SetEntry> sets = req.sets() == null ? List.of() : req.sets();
+            if (pe.role() != Role.CARDIO && !sets.isEmpty()) saveLog(c, null, pe, sets);
+            else if (pe.role() != Role.CARDIO) recordLift(c, pe, false);
+        } else {
+            item.setStatus("SKIPPED");
+        }
+        catchUps.save(item);
+        return view(c);
+    }
+
+    private void remapProgress(UUID userId, WeekPlan old, WeekPlan plan, Map<LocalDate, DayProgress> byDate) {
+        for (int i = 0; i < plan.days().size(); i++) {
+            PlanDay day = plan.days().get(i);
+            DayProgress p = byDate.get(day.date());
+            if (p == null || day.rest()) continue;
+            p.replaceStates(ScheduleAdjuster.remap(day, old.days().get(i), p));
+            progress.save(p);
+        }
+    }
+
     private UserAccount loadUser(UUID id) {
         return users.findById(id).orElseThrow(() -> ApiException.unauthorized("Account not found."));
+    }
+
+    static String structureHash(ProfileSnapshot s) {
+        String canonical = String.join("|", PLANNER_REVISION, String.valueOf(s.heightCm()), String.valueOf(s.weightKg()),
+                String.valueOf(s.age()), s.sex().name(), s.experience().name(), s.primaryGoal().name(),
+                String.valueOf(s.secondaryGoal()), s.split().name(),
+                s.equipment().stream().sorted().collect(Collectors.joining(",")), String.valueOf(s.seed()));
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static String hash(ProfileSnapshot s) {
@@ -402,7 +574,7 @@ public class PlanService {
         return kg == Math.rint(kg) ? String.valueOf((long) kg) : String.valueOf(kg);
     }
 
-    private static String describe(String setsDesc, boolean timed) {
+    private static String describe(String setsDesc, boolean timed, String unit) {
         List<String> weights = new ArrayList<>();
         List<String> reps = new ArrayList<>();
         Set<String> distinct = new HashSet<>();
@@ -415,10 +587,13 @@ public class PlanService {
         String r = String.join(", ", reps) + (timed ? " s" : "");
         if (distinct.size() == 1) {
             String w = weights.getFirst();
-            return w.equals("-") ? r + (timed ? "" : " reps") : w + " kg × " + r;
+            return w.equals("-") ? r + (timed ? "" : " reps") : WeightUnits.format(Double.parseDouble(w), unit) + " × " + r;
         }
         List<String> pairs = new ArrayList<>();
-        for (int i = 0; i < weights.size(); i++) pairs.add(weights.get(i) + "×" + reps.get(i));
+        for (int i = 0; i < weights.size(); i++) {
+            String w = weights.get(i);
+            pairs.add((w.equals("-") ? "-" : WeightUnits.format(Double.parseDouble(w), unit)) + "×" + reps.get(i));
+        }
         return String.join(", ", pairs);
     }
 }

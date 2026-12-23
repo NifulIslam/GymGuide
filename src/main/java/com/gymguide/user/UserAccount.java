@@ -63,7 +63,6 @@ public class UserAccount {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    // ---- profile (personal fields encrypted at rest) ----
     @Convert(converter = EncryptedConverters.StringConverter.class)
     @Column(name = "display_name", length = 512)
     private String displayName;
@@ -115,6 +114,9 @@ public class UserAccount {
     @Column(nullable = false)
     private boolean onboarded;
 
+    @Column(name = "weight_unit", nullable = false, length = 2)
+    private String weightUnit = "LB";
+
     protected UserAccount() {
     }
 
@@ -129,7 +131,6 @@ public class UserAccount {
         this.createdAt = Instant.now();
     }
 
-    // ---- security state ----
     public boolean isLocked(Instant now) {
         return lockedUntil != null && lockedUntil.isAfter(now);
     }
@@ -174,7 +175,6 @@ public class UserAccount {
         this.tokenVersion++;
     }
 
-    // ---- schedule / equipment encoding ----
     public Map<DayOfWeek, Integer> getScheduleMap() {
         Map<DayOfWeek, Integer> map = new TreeMap<>();
         if (schedule == null || schedule.isBlank()) return map;
@@ -200,7 +200,6 @@ public class UserAccount {
         this.equipment = ids.stream().sorted().collect(Collectors.joining(","));
     }
 
-    // ---- getters / setters ----
     public UUID getId() { return id; }
     public String getUsername() { return username; }
     public String getPasswordHash() { return passwordHash; }
@@ -223,6 +222,7 @@ public class UserAccount {
     public String getTimezone() { return timezone; }
     public int getPlanSeed() { return planSeed; }
     public boolean isOnboarded() { return onboarded; }
+    public String getWeightUnit() { return weightUnit == null ? "LB" : weightUnit; }
 
     public void setSecurity(SecurityQuestion q, String answerHash) {
         this.securityQuestion = q;
@@ -242,4 +242,5 @@ public class UserAccount {
     public void setTimezone(String v) { this.timezone = v; }
     public void bumpPlanSeed() { this.planSeed++; }
     public void setOnboarded(boolean v) { this.onboarded = v; }
+    public void setWeightUnit(String v) { this.weightUnit = "KG".equalsIgnoreCase(v) ? "KG" : "LB"; }
 }

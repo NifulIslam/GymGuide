@@ -9,10 +9,15 @@ RUN ./mvnw -q -B -DskipTests package
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-RUN adduser -D -u 10001 appuser
-COPY --from=build /app/target/gymguide-*.jar /app/app.jar
+RUN adduser -D -u 10001 appuser \
+    && mkdir -p /app/data \
+    && chown -R appuser:appuser /app
+COPY --from=build --chown=appuser:appuser /app/target/gymguide-*.jar /app/app.jar
 USER appuser
-ENV PORT=8080
+ENV PORT=8080 \
+    APP_DATA_DIR=/app/data
 EXPOSE 8080
 VOLUME ["/app/data"]
-ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=25s --retries=3 \
+    CMD wget -qO- "http://127.0.0.1:${PORT}/actuator/health" | grep -q '"UP"' || exit 1
+ENTRYPOINT ["sh", "-c", "exec java -XX:+UseContainerSupport -XX:MaxRAMPercentage=75 ${JAVA_OPTS} -jar /app/app.jar"]

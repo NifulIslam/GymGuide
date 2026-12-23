@@ -24,7 +24,11 @@ public final class PlanDtos {
 
     public record WeekView(LocalDate weekStart, LocalDate today, String timezone, String splitLabel, int trainingDays,
                            int planVersion, List<DayView> days, List<VolumeRow> volume, int cardioMinutes,
-                           List<String> notes, int hrMax, int[] zone2, int[] intervals, Stats stats) {
+                           List<String> notes, int hrMax, int[] zone2, int[] intervals, Stats stats,
+                           String weightUnit, List<CatchUpView> catchUp) {
+    }
+
+    public record CatchUpView(String id, LocalDate fromDate, String state, ExerciseView exercise) {
     }
 
     public record DayView(int index, LocalDate date, String dayOfWeek, boolean rest, String focus, String title,
